@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PvZ: Awooga Ultimate - Garden Edition</title>
+<style>
+body { background: #1a1a1a; color: white; font-family: 'Arial Black', sans-serif; display: flex; flex-direction: column; align-items: center; margin: 0; overflow: hidden; }
+#game-view {
+position: relative;
+width: 900px;
+height: 600px;
+border: 6px solid #3e2723;
+/* Set the analyzed garden image as the background */
+background: url('https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSc297WueOjtpgGWqkW0T1dLMDUxLYQen34HA&s');
+background-size: cover;
+background-position: center;
+}
+#progress-container { position: absolute; top: 15px; right: 20px; width: 220px; height: 28px; background: #333; border: 3px solid #ffd600; display: none; z-index: 120; border-radius: 8px; overflow: hidden; }
+#progress-fill { width: 0%; height: 100%; background: linear-gradient(to right, #4caf50, #8bc34a); transition: width 0.3s; position: relative; }
+#huge-wave-alert { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 45px; color: #ff1744; text-shadow: 4px 4px #000; display: none; z-index: 150; pointer-events: none; animation: blink 0.5s infinite; }
+@keyframes blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
+
+#ui-bar { width: 900px; height: 110px; background: #4e342e; display: none; align-items: center; padding: 5px; box-sizing: border-box; z-index: 110; border-bottom: 4px solid #2e1f1c; overflow-x: auto; }
+#sun-counter { font-size: 20px; min-width: 80px; margin-right: 15px; background: #ffd600; padding: 8px; border-radius: 5px; color: #333; font-weight: bold; text-align: center; }
+.seed-card { min-width: 75px; height: 95px; background: #d7ccc8; margin-right: 5px; cursor: pointer; border: 2px solid #795548; display: flex; flex-direction: column; align-items: center; font-size: 9px; color: #1b5e20; text-align: center;}
+.seed-card img { width: 45px; height: 45px; margin-top: 5px; mix-blend-mode: multiply; }
+.seed-card.selected { border-color: #fff; box-shadow: 0 0 15px #fff; background: #fff; }
+
+#menu-screen { position: absolute; inset: 0; background: linear-gradient(to bottom, #4facfe, #43a047 50%, #2e7d32); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; z-index: 100; }
+.gravestone { width: 320px; height: 460px; background: #9e9e9e; border-radius: 120px 120px 10px 10px; border: 8px solid #616161; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-bottom: 20px; }
+.menu-btn { background: #5d4037; border: 3px solid #3e2723; color: #fff; font-size: 18px; font-weight: bold; cursor: pointer; margin: 8px; width: 220px; padding: 12px; border-radius: 5px; }
+
+#manual-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.85); z-index: 200; display: none; justify-content: center; align-items: center; }
+#manual-book { width: 750px; height: 500px; background: #5d4037; border: 8px solid #3e2723; border-radius: 15px; display: flex; position: relative; padding: 20px; box-sizing: border-box; color: #fdf5e6; }
+#manual-close { position: absolute; top: -15px; right: -15px; background: #d32f2f; color: white; width: 45px; height: 45px; border-radius: 50%; border: 4px solid #fff; font-weight: bold; cursor: pointer; display: flex; justify-content: center; align-items: center; font-size: 20px; }
+#manual-sidebar { width: 260px; border-right: 3px solid #3e2723; overflow-y: auto; padding-right: 10px; }
+#manual-content { flex: 1; padding: 20px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.manual-item { padding: 12px; background: #795548; margin-bottom: 6px; border-radius: 5px; cursor: pointer; font-size: 14px; }
+#manual-tabs { position: absolute; top: -50px; left: 20px; display: flex; gap: 10px; }
+.tab-btn { background: #3e2723; color: white; border: none; padding: 10px 25px; cursor: pointer; border-radius: 10px 10px 0 0; }
+.tab-btn.active { background: #5d4037; color: #ffd600; }
+
+canvas { position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none; }
+.grid-cell { position: absolute; width: 80px; height: 100px; z-index: 10; display: none; cursor: crosshair; }
+.grid-cell:hover { background: rgba(255,255,255,0.2); border: 1px solid white; }
+</style>
+</head>
+<body>
+
+<audio id="sfx-battle" loop src="uploaded:10 Ultimate Battle.mp3"></audio>
+<audio id="sfx-win" src="uploaded:winmusic.wav"></audio>
+<audio id="sfx-sukh1" src="uploaded:sukhbir.wav"></audio>
+<audio id="sfx-sukh2" src="uploaded:sukhbir2.wav"></audio>
+<audio id="sfx-lift" src="uploaded:seedlift.wav"></audio>
+<audio id="sfx-plant" src="uploaded:plant2.wav"></audio>
+<audio id="sfx-mower" src="uploaded:lawnmower2.wav"></audio>
+<audio id="sfx-chomp" src="uploaded:chompsoft.wav"></audio>
+
+<div id="ui-bar">
+<div id="sun-counter">☀️ 600</div>
+<div id="cards-container" style="display: flex;"></div>
+</div>
+
+<div id="game-view">
+<div id="manual-overlay">
+<div id="manual-book">
+<div id="manual-tabs">
+<button id="btn-p" class="tab-btn active" onclick="switchTab('plants')">PLANTS</button>
+<button id="btn-z" class="tab-btn" onclick="switchTab('zombies')">ZOMBIES</button>
+</div>
+<div id="manual-close" onclick="closeManual()">X</div>
+<div id="manual-sidebar"></div>
+<div id="manual-content">
+<h2 id="preview-name">ALMANAC</h2>
+<img id="preview-img" src="" style="display:none; width: 120px;">
+<div id="preview-desc">Select an entry to view details.</div>
+</div>
+</div>
+</div>
+
+<div id="progress-container"><div id="progress-fill"></div></div>
+<div id="huge-wave-alert">A HUGE WAVE IS APPROACHING!</div>
+
+<div id="menu-screen">
+<div class="gravestone">
+<button class="menu-btn" onclick="toggleLevels()">ADVENTURE</button>
+<div class="level-grid" id="level-grid" style="display:none; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 10px;">
+<div class="lvl-circle" onclick="startAdventure(1)" style="width:40px; height:40px; background:#555; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer;">1</div>
+<div class="lvl-circle" onclick="startAdventure(2)" style="width:40px; height:40px; background:#555; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer;">2</div>
+<div class="lvl-circle" onclick="startAdventure(5)" style="width:40px; height:40px; background:#b71c1c; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer;">B</div>
+</div>
+<button class="menu-btn" onclick="openManual()">AWOOGA MANUAL</button>
+</div>
+</div>
+<canvas id="gameCanvas" width="900" height="600"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let sun = 600, selected = null, isGameOver = false;
+let plants = [], zombies = [], projectiles = [], mowers = [];
+let gameFrame = 0, currentLevel = 1, spawnedCount = 0, kills = 0, zomboss = null;
+
+const plantAssets = [
+{ n: 'Sunflower', c: 50, hp: 100, img: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ1VDrHSiustscb-D54boq2qSJCUDjL6jC74g&s', type: 'sun', d: 'Gives sun.' },
+{ n: 'Peashooter', c: 100, hp: 100, img: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTfZOKdjNgWR6acVaZ0cQb4KUgOLy6VDtxY8Q&s', type: 'pea', d: 'Standard attack.' },
+{ n: 'Wallnut', c: 50, hp: 1000, img: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ96ZZ8UVyivwpqTQx8DrXJ7GU3BzY9PSRV6g&s', type: 'shield', d: 'Blocks zombies.' },
+{ n: 'Tallnut', c: 125, hp: 2500, img: 'https://plantsvszombies.wiki.gg/images/Tall-nut_HD.png', type: 'shield_tall', d: 'Stops Pole Vaulters.' },
+{ n: 'SnowPea', c: 175, hp: 100, img: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTEOF7VUciViZkrPxPO2s43SBPh52dJJV1amQ&s', type: 'snow', d: 'Slows zombies.' },
+{ n: 'Torchwood', c: 175, hp: 200, img: 'https://plantsvszombies.wiki.gg/images/HD_Torchwood.png', type: 'torch', d: 'Fire upgrade for peas.' },
+{ n: 'Spikeweed', c: 100, hp: 200, img: 'https://pvzfusion.wiki.gg/images/Spikeweed.png', type: 'spike', d: 'Ground damage.' },
+{ n: 'HypnoShroom', c: 75, hp: 50, img: 'https://plantsvszombies.wiki.gg/images/Hypno-shroom-hd.png', type: 'hypno', d: 'Turn enemies into allies.' }
+];
+
+const zombieData = [
+{ n: 'Normal Zombie', type: 'normal', img: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR1Yxm-_sFSXWSkRdlx1w9QUHTWMBatfaCNxw&s', d: 'Basic zombie.' },
+{ n: 'Conehead', type: 'cone', img: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRVYQGmfvJ7E-9FXDus-0BMHgkrEBp3-XmbOg&s', d: 'Twice as tough as normal.' },
+{ n: 'Buckethead', type: 'bucket', img: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT0YFXlbv5IB7uVpqe0K2zn0rGErJl24ONncA&s', d: 'Very high health armor.' },
+{ n: 'Pole Vaulter', type: 'vault', img: 'https://static.wikia.nocookie.net/plantsvszombies/images/d/da/HD_Pole_Vaulting_Zombie.png', d: 'Fast; jumps over first plant.' }
+];
+
+function playSfx(id) { const s = document.getElementById(id); if(s) { s.currentTime = 0; s.play(); } }
+function openManual() { document.getElementById('manual-overlay').style.display = 'flex'; switchTab('plants'); }
+function closeManual() { document.getElementById('manual-overlay').style.display = 'none'; }
+function toggleLevels() { document.getElementById('level-grid').style.display = 'grid'; }
+
+function switchTab(mode) {
+const list = document.getElementById('manual-sidebar');
+list.innerHTML = '';
+const data = mode === 'plants' ? plantAssets : zombieData;
+data.forEach(item => {
+const div = document.createElement('div');
+div.className = 'manual-item';
+div.innerText = item.n;
+div.onclick = () => {
+document.getElementById('preview-name').innerText = item.n;
+document.getElementById('preview-img').src = item.img;
+document.getElementById('preview-img').style.display = 'block';
+document.getElementById('preview-desc').innerText = item.d;
+};
+list.appendChild(div);
+});
+}
+
+function startAdventure(lvl) {
+currentLevel = lvl; kills = 0; spawnedCount = 0;
+if(lvl === 5) { zomboss = { hp: 5000, max: 5000, x: 650, flash: 0 }; playSfx('sfx-battle'); }
+document.getElementById('menu-screen').style.display = 'none';
+document.getElementById('ui-bar').style.display = 'flex';
+document.getElementById('progress-container').style.display = 'block';
+document.querySelectorAll('.grid-cell').forEach(c => c.style.display = 'block');
+
+const container = document.getElementById('cards-container');
+container.innerHTML = '';
+plantAssets.forEach(item => {
+const d = document.createElement('div');
+d.className = 'seed-card';
+d.innerHTML = `<img src="${item.img}"><div>${item.n}</div><b>${item.c}</b>`;
+d.onclick = () => { selected = item; playSfx('sfx-lift'); document.querySelectorAll('.seed-card').forEach(c=>c.classList.remove('selected')); d.classList.add('selected'); };
+container.appendChild(d);
+});
+
+mowers = []; for(let i=0; i<5; i++) mowers.push({ x: 40, y: i * 105 + 85, speed: 0 });
+requestAnimationFrame(gameLoop);
+}
+
+/* Analyzed Grid Placement: Adjusted to match the grass tiles in the image */
+const startX = 130;
+const startY = 80;
+const cellW = 82;
+const cellH = 100;
+
+for (let y = 0; y < 5; y++) {
+for (let x = 0; x < 9; x++) {
+const c = document.createElement('div');
+c.className = 'grid-cell';
+c.style.left = (startX + x * cellW) + 'px';
+c.style.top = (startY + y * cellH) + 'px';
+c.onclick = () => {
+if(!selected || sun < selected.c) return;
+const img = new Image(); img.src = selected.img;
+plants.push({ x: (startX + x * cellW) + 5, y: (startY + y * cellH) + 5, hp: selected.hp, type: selected.type, img, timer: 0, row: y });
+sun -= selected.c; document.getElementById('sun-counter').innerText = `☀️ ${sun}`;
+playSfx('sfx-plant');
+selected = null;
+document.querySelectorAll('.seed-card').forEach(card => card.classList.remove('selected'));
+};
+document.getElementById('game-view').appendChild(c);
+}
+}
+
+function spawnZombie(x = 900) {
+let type = 'normal', hp = 100, speed = 0.4;
+let r = Math.random();
+if(r > 0.8) { type = 'cone'; hp = 280; }
+if(r > 0.9) { type = 'vault'; hp = 200; speed = 1.0; }
+if(currentLevel >= 3 && r > 0.7) { type = 'bucket'; hp = 600; }
+
+const entry = zombieData.find(z => z.type === type) || zombieData[0];
+const img = new Image(); img.src = entry.img;
+zombies.push({ x, y: (startY + Math.floor(Math.random()*5)*cellH) - 10, hp, img, type, speed, row: 0, slowed: false });
+zombies[zombies.length-1].row = Math.floor((zombies[zombies.length-1].y - startY + 20) / cellH);
+spawnedCount++;
+playSfx(Math.random() > 0.5 ? 'sfx-sukh1' : 'sfx-sukh2');
+}
+
+function gameLoop() {
+if(isGameOver) return;
+gameFrame++;
+ctx.clearRect(0, 0, 900, 600);
+
+if(zomboss) {
+ctx.fillStyle = 'red'; ctx.fillRect(600, 20, (zomboss.hp/zomboss.max)*250, 15);
+if(gameFrame % 300 === 0) spawnZombie(750);
+}
+
+const goal = currentLevel * 8;
+document.getElementById('progress-fill').style.width = Math.min((kills/goal)*100, 100) + '%';
+if(!zomboss && spawnedCount < goal && gameFrame % 400 === 0) spawnZombie();
+
+plants.forEach((p, pi) => {
+ctx.drawImage(p.img, p.x, p.y, 70, 85);
+p.timer++;
+if((p.type === 'pea' || p.type === 'snow') && p.timer % 120 === 0) {
+projectiles.push({ x: p.x + 50, y: p.y + 30, ice: p.type === 'snow', row: p.row });
+}
+if(p.type === 'sun' && p.timer % 600 === 0) { sun += 25; document.getElementById('sun-counter').innerText = `☀️ ${sun}`; }
+if(p.hp <= 0) plants.splice(pi, 1);
+});
+
+zombies.forEach((z, zi) => {
+if(z.slowed) ctx.filter = 'hue-rotate(180deg)';
+ctx.drawImage(z.img, z.x, z.y, 80, 100);
+ctx.filter = 'none';
+
+let eating = false;
+plants.forEach(p => {
+if(z.x < p.x + 40 && z.x > p.x - 20 && z.row === p.row) {
+if(z.type === 'vault' && !z.vaulted && p.type !== 'shield_tall') {
+z.x -= 110; z.vaulted = true; z.speed = 0.4;
+} else {
+eating = true; p.hp -= 1;
+if(gameFrame % 40 === 0) playSfx('sfx-chomp');
+}
+}
+});
+
+if(!eating) z.x -= (z.slowed ? z.speed/2 : z.speed);
+if(z.x < 50) { alert("Game Over"); location.reload(); }
+if(z.hp <= 0) { zombies.splice(zi, 1); kills++; }
+});
+
+projectiles.forEach((pr, pri) => {
+pr.x += 7;
+ctx.fillStyle = pr.ice ? '#00fbff' : '#4dfb00';
+ctx.beginPath(); ctx.arc(pr.x, pr.y, 8, 0, Math.PI*2); ctx.fill();
+zombies.forEach(z => {
+if(pr.x > z.x && pr.x < z.x+60 && pr.row === z.row) {
+z.hp -= 20; if(pr.ice) z.slowed = true;
+projectiles.splice(pri, 1);
+}
+});
+if(zomboss && pr.x > zomboss.x) { zomboss.hp -= 10; projectiles.splice(pri,1); if(zomboss.hp <= 0) endGame("BOSS DEFEATED"); }
+});
+
+mowers.forEach(m => {
+ctx.fillStyle = 'red'; ctx.fillRect(m.x, m.y, 40, 30);
+if(m.speed > 0) { m.x += m.speed; zombies.forEach(z => { if(z.x < m.x + 40 && Math.abs(z.y - m.y) < 50) z.hp = 0; }); }
+zombies.forEach(z => { if(z.x < m.x + 20 && Math.abs(z.y - m.y) < 40 && m.speed === 0) { m.speed = 10; playSfx('sfx-mower'); } });
+});
+
+if(!zomboss && kills >= goal) endGame("LEVEL CLEAR");
+requestAnimationFrame(gameLoop);
+}
+
+function endGame(msg) {
+isGameOver = true;
+if(msg === "LEVEL CLEAR") playSfx('sfx-win');
+setTimeout(() => { alert(msg); location.reload(); }, 1000);
+}
+</script>
+</body>
+</html>
